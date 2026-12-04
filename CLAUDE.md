@@ -158,7 +158,8 @@ Required in `.env` (local) or Railway service variables (production):
 - `/api/thifur-h/{session/start,signal,approve,rollback,kill-switch,session,state,dsor,balance,auto-close/arm,auto-close/disarm}`
   — Thifur-H advisory surface, 11 routes. `approve` is the CAOM-001 human gate on entries;
   `kill-switch` cancels all open orders and halts the session; the `auto-close` pair arms and
-  disarms unattended exit handling for an already-approved position.
+  disarms unattended exit handling for an already-approved position. Approval and decline requests
+  must carry the reviewed `signal_id` and a JSON boolean `approved`. A stale ID returns HTTP 409.
 - `/cockpit` — Settlement & Custody Console (pipeline · breaks workbench · cash leg)
 - `/mcp` — Model Context Protocol endpoint (JSON-RPC 2.0)
 

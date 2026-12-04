@@ -280,7 +280,7 @@ SYMBOL_TO_ISIN = {
     "NORSTR": "NORD_STREAM_2",
 }
 
-app = Flask(__name__, static_folder=THIS_DIR)
+app = Flask(__name__, static_folder=None)
 
 # ── Authority mutations require the operator key and a fresh nonce (AUR-I-03) ──
 # One mechanism for every route that changes authority, positions or doctrine:
@@ -9041,9 +9041,11 @@ def catch_all(path):
     # Don't intercept API or MCP routes — let Flask 404 naturally
     if path.startswith("api/") or path.startswith("mcp"):
         return jsonify({"error": "Not found"}), 404
-    # Serve static files if they exist on disk (JS, CSS, images, etc.)
-    if path and os.path.exists(os.path.join(THIS_DIR, path)):
+    # Only these packaged pages are public. Never resolve a request against the checkout.
+    if path in {"index.html", "framework-brief.html", "atreides-settlement-dashboard.html"}:
         return send_from_directory(THIS_DIR, path)
+    if any("." in part for part in path.split("/")):
+        return jsonify({"error": "Not found"}), 404
     # Fall back to index.html for all other paths (client-side routing)
     return send_from_directory(THIS_DIR, "index.html")
 
@@ -9166,6 +9168,7 @@ from aureon.thifur.thifur_h import SessionState, ThifurH
 
 _thifur_h_session = None
 _pending_signal = None
+_pending_signal_lock = threading.Lock()
 _atrox_generator = AtroxSandboxSignalGenerator()
 
 # ── Atrox Live (automated 5-min signal loop) — see aureon/thifur/atrox_live.py
@@ -9206,10 +9209,12 @@ def _auto_close_consume_cycle() -> bool:
 
 def _atrox_set_pending(sig):
     global _pending_signal
-    _pending_signal = sig
+    with _pending_signal_lock:
+        _pending_signal = sig
 
 def _atrox_get_pending():
-    return _pending_signal
+    with _pending_signal_lock:
+        return _pending_signal
 
 def _atrox_get_session():
     return _thifur_h_session
@@ -9358,7 +9363,10 @@ def thifur_h_start_session():
     engine, error = _get_kraken_engine()
     if error:
         return jsonify({"status": "error", "message": error}), 500
-    _thifur_h_session = engine
+    global _pending_signal
+    with _pending_signal_lock:
+        _thifur_h_session = engine
+        _pending_signal = None
     return jsonify({"status": "ok", "session_id": engine.session_id, "doctrine": {"market_rail": ThifurHDoctrineLive.MARKET_RAIL, "max_position_usd": ThifurHDoctrineLive.MAX_POSITION_USD, "max_session_loss_usd": ThifurHDoctrineLive.MAX_SESSION_LOSS_USD, "hitl_required": ThifurHDoctrineLive.HITL_REQUIRED, "allowed_symbols": list(ThifurHDoctrineLive.ALLOWED_SYMBOLS)}})
 
 @app.route("/api/thifur-h/signal", methods=["POST"])
@@ -9366,7 +9374,6 @@ def thifur_h_generate_signal():
     blocked = _thifur_guard("signal generation")
     if blocked is not None:
         return blocked
-    global _pending_signal
     if not _thifur_h_session:
         return jsonify({"status": "error", "message": "No active session"}), 400
     body = request.get_json(silent=True) or {}
@@ -9394,7 +9401,7 @@ def thifur_h_generate_signal():
             f"Position size ${actual_position_usd} within ${ThifurHDoctrineLive.MAX_POSITION_USD} live doctrine cap. "
             f"Post-only — no immediate fill."
         )
-    _pending_signal = signal
+    _atrox_set_pending(signal)
     return jsonify({"status": "pending_caom_approval", "signal_id": signal.signal_id, "symbol": signal.symbol, "side": signal.side, "price": signal.suggested_price, "qty": signal.suggested_qty, "position_usd": round(signal.suggested_price * signal.suggested_qty, 2), "rationale": signal.rationale, "next_step": "POST /api/thifur-h/approve"})
 
 @app.route("/api/thifur-h/approve", methods=["POST"])
@@ -9403,21 +9410,24 @@ def thifur_h_approve_signal():
     if blocked is not None:
         return blocked
     global _pending_signal
-    if not _thifur_h_session:
-        return jsonify({"status": "error", "message": "No active session"}), 400
-    if not _pending_signal:
-        return jsonify({"status": "error", "message": "No pending signal"}), 400
-    body = request.get_json(silent=True) or {}
-    if not body.get("approved", False):
-        sid = _pending_signal.signal_id
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or type(body.get("approved")) is not bool:
+        return jsonify({"status": "error", "message": "approved must be a JSON boolean"}), 400
+    if not isinstance(body.get("signal_id"), str) or not body["signal_id"]:
+        return jsonify({"status": "error", "message": "signal_id is required"}), 400
+    with _pending_signal_lock:
+        engine = _thifur_h_session
+        signal = _pending_signal
+        if not engine or not signal or signal.signal_id != body["signal_id"]:
+            return jsonify({"status": "error", "message": "Signal is no longer pending"}), 409
+        # Claim once, before any exchange I/O. A retry cannot dispatch this signal again.
         _pending_signal = None
-        return jsonify({"status": "declined", "signal_id": sid})
-    from datetime import datetime, timezone
-    _pending_signal.caom_approved = True
-    _pending_signal.approval_timestamp = datetime.now(timezone.utc).isoformat()
-    result = _thifur_h_session.process_signal(_pending_signal)
-    _pending_signal = None
-    return jsonify({"status": "ok", "result": result, "session": _thifur_h_session.session_report()})
+    if not body["approved"]:
+        return jsonify({"status": "declined", "signal_id": signal.signal_id})
+    signal.caom_approved = True
+    signal.approval_timestamp = datetime.now(timezone.utc).isoformat()
+    result = engine.process_signal(signal)
+    return jsonify({"status": "ok", "result": result, "session": engine.session_report()})
 
 @app.route("/api/thifur-h/rollback", methods=["POST"])
 def thifur_h_rollback():
@@ -9435,19 +9445,19 @@ def thifur_h_rollback():
 
 @app.route("/api/thifur-h/kill-switch", methods=["POST"])
 def thifur_h_kill_switch():
-    global _thifur_h_session, _pending_signal
     if not _thifur_h_session:
         return jsonify({"status": "error", "message": "No active session"}), 400
     body = request.get_json(silent=True) or {}
     result = _thifur_h_session.kill_switch(body.get("reason", "Manual kill switch"))
-    _pending_signal = None
+    _atrox_set_pending(None)
     return jsonify({"status": "halted", "result": result, "session": _thifur_h_session.session_report()})
 
 @app.route("/api/thifur-h/session", methods=["GET"])
 def thifur_h_session_status():
     if not _thifur_h_session:
         return jsonify({"status": "no_session"})
-    return jsonify({"status": "ok", "session": _thifur_h_session.session_report(), "pending_signal": _pending_signal.signal_id if _pending_signal else None})
+    pending = _atrox_get_pending()
+    return jsonify({"status": "ok", "session": _thifur_h_session.session_report(), "pending_signal": pending.signal_id if pending else None})
 
 @app.route("/api/thifur-h/dsor", methods=["GET"])
 def thifur_h_dsor_export():

@@ -76,7 +76,7 @@ class AtroxSandboxSignalGenerator:
         self.signal_count += 1
 
         signal = AtroxSignal(
-            signal_id=f"ATROX-{uuid.uuid4().hex[:8].upper()}",
+            signal_id=f"ATROX-{uuid.uuid4().hex.upper()}",
             symbol="BTCUSD",
             side="buy",
             rationale=rationale_override or (
@@ -103,7 +103,7 @@ class AtroxSandboxSignalGenerator:
         self.signal_count += 1
 
         signal = AtroxSignal(
-            signal_id=f"ATROX-{uuid.uuid4().hex[:8].upper()}",
+            signal_id=f"ATROX-{uuid.uuid4().hex.upper()}",
             symbol="BTCUSD",
             side="sell",
             rationale=rationale_override or (
@@ -133,7 +133,7 @@ class AtroxSandboxSignalGenerator:
         if breach_type == "size":
             # Intentional: position value > $50 limit
             signal = AtroxSignal(
-                signal_id=f"ATROX-BREACH-SIZE-{uuid.uuid4().hex[:6].upper()}",
+                signal_id=f"ATROX-BREACH-SIZE-{uuid.uuid4().hex.upper()}",
                 symbol="BTCUSD",
                 side="buy",
                 rationale="INTENTIONAL GATE 3 BREACH TEST — position size exceeds $50 hard limit",
@@ -146,7 +146,7 @@ class AtroxSandboxSignalGenerator:
         elif breach_type == "symbol":
             # Intentional: symbol not in whitelist
             signal = AtroxSignal(
-                signal_id=f"ATROX-BREACH-SYM-{uuid.uuid4().hex[:6].upper()}",
+                signal_id=f"ATROX-BREACH-SYM-{uuid.uuid4().hex.upper()}",
                 symbol="ETHUSD",      # Not in whitelist
                 side="buy",
                 rationale="INTENTIONAL GATE 2 BREACH TEST — symbol not in whitelist",
@@ -159,7 +159,7 @@ class AtroxSandboxSignalGenerator:
         elif breach_type == "no_approval":
             # Intentional: CAOM-001 approval missing
             signal = AtroxSignal(
-                signal_id=f"ATROX-BREACH-AUTH-{uuid.uuid4().hex[:6].upper()}",
+                signal_id=f"ATROX-BREACH-AUTH-{uuid.uuid4().hex.upper()}",
                 symbol="BTCUSD",
                 side="buy",
                 rationale="INTENTIONAL GATE 1 BREACH TEST — no CAOM-001 approval",

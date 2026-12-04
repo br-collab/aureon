@@ -413,3 +413,45 @@ def test_an_uncontained_route_declares_at_least_one_kernel_effect() -> None:
     for endpoint in UNCONTAINED_ACCEPTED:
         effects, reason = REVIEWED_UNGUARDED_EFFECTS[endpoint]
         assert effects, f"{endpoint} is an accepted exposure but declares no effect: {reason}"
+
+def test_dashboard_serves_only_published_pages(tmp_path, monkeypatch):
+    # The dashboard root also holds private runtime files in local installations.
+    (tmp_path / "index.html").write_text("public dashboard")
+    (tmp_path / "operator-private.txt").write_text("private fixture")
+    monkeypatch.setattr(server, "THIS_DIR", str(tmp_path))
+    client = server.app.test_client()
+    assert "static" not in server.app.view_functions
+    assert client.get("/operator-private.txt").status_code == 404
+    assert client.get("/portfolio").data == b"public dashboard"
+    assert client.get("/index.html").data == b"public dashboard"
+
+
+def test_thifur_approval_claims_only_the_reviewed_signal(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    client = server.app.test_client()
+    monkeypatch.setenv("AUREON_ADMIN_KEY", KEY)
+    monkeypatch.setitem(server.aureon_state, "halt_active", False)
+    headers = {"X-Admin-Key": KEY}
+    signal = SimpleNamespace(signal_id="reviewed", caom_approved=False)
+    engine = Mock()
+    engine.session_report.return_value = {}
+    monkeypatch.setattr(server, "_pending_signal", signal)
+    monkeypatch.setattr(server, "_thifur_h_session", engine)
+    def decide(approved, signal_id):
+        return client.post("/api/thifur-h/approve", headers=headers,
+                           json={"approved": approved, "signal_id": signal_id})
+
+    assert decide("false", "reviewed").status_code == 400
+    assert decide(True, "superseded").status_code == 409
+    engine.process_signal.assert_not_called()
+
+    def process(claimed):
+        assert claimed is signal
+        assert decide(True, "reviewed").status_code == 409
+        return {"result": "fixture"}
+
+    engine.process_signal.side_effect = process
+    assert decide(True, "reviewed").status_code == 200
+    engine.process_signal.assert_called_once_with(signal)

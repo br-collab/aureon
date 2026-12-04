@@ -40,7 +40,7 @@
     "aureon/thifur/thifur_h.py": 3,
     "scripts/cato_backtest.py": 2,
     "scripts/compile_lock.py": 1,
-    "server.py": 79,
+    "server.py": 78,
     "test_approved_intent_envelope.py": 1,
     "test_authority_auth.py": 3,
     "test_clearing_cockpit.py": 2,
@@ -50,5 +50,5 @@
     "test_security_hardening.py": 5,
     "tests/test_inst1_xrpl_invariants.py": 1
   },
-  "total": 224
+  "total": 223
 }

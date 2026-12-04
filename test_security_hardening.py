@@ -283,3 +283,19 @@ if __name__ == "__main__":
         print(f"{len(FAILURES)} FAILED: {FAILURES}")
         sys.exit(1)
     print("all checks passed")
+
+
+def test_order_validation_precedes_transport(monkeypatch):
+    import pytest
+
+    from aureon.thifur.kraken_client import KrakenLiveClient
+
+    monkeypatch.delenv("RAILWAY_ENVIRONMENT", raising=False)
+    client = KrakenLiveClient("fixture", "fixture", halt_check=lambda: False, live_enabled=True)
+    monkeypatch.setattr(client, "_post", lambda *args: pytest.fail("unexpected transport call"))
+    for price, qty in [("NaN", "0.0001"), ("100", "0"), ("100", "-0.0001"),
+                       ("100", "Infinity"), ("200000", "0.0001")]:
+        with pytest.raises(ValueError):
+            client.place_limit_order("XBTUSD", "buy", price, qty, "fixture")
+    with pytest.raises(ValueError):
+        client.place_market_order("XBTUSD", "buy", "0.0001", "fixture")
