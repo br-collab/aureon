@@ -23,6 +23,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import time
 import urllib.error
 import urllib.parse
@@ -323,6 +324,10 @@ class ThifurHGates:
 
     def gate3_position_size(self, signal: AtroxSignal) -> GateRecord:
         """Gate 3: Position value within hard limit?"""
+        for value in (signal.suggested_price, signal.suggested_qty):
+            if type(value) not in (int, float) or not 0 < value < math.inf:
+                return self._record("G3", "Position Size", GateResult.BLOCK, signal.signal_id,
+                                    "Price and quantity must be finite, positive numbers")
         position_usd = signal.suggested_price * signal.suggested_qty
         if position_usd > self.doctrine.MAX_POSITION_USD:
             return self._record("G3", "Position Size",

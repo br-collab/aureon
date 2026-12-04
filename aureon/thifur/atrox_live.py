@@ -172,7 +172,7 @@ class AtroxLive:
         from aureon.thifur.kraken_client import ThifurHDoctrineLive
         limit_price = round(price * (1 - LIMIT_OFFSET_PCT), 1)
         signal = AtroxSignal(
-            signal_id=f"ATROX-AUTO-BUY-{uuid.uuid4().hex[:6].upper()}",
+            signal_id=f"ATROX-AUTO-BUY-{uuid.uuid4().hex.upper()}",
             symbol="XBTUSD",
             side="buy",
             rationale=(
@@ -207,7 +207,7 @@ class AtroxLive:
         limit_price = round(price * (1 + LIMIT_OFFSET_PCT), 1) if not is_stop else round(price * (1 - 0.003), 1)
         qty = float(pos.get("qty", ThifurHDoctrineLive.MAX_ORDER_QTY_BTC))
         signal = AtroxSignal(
-            signal_id=f"ATROX-AUTO-{kind.upper()}-{uuid.uuid4().hex[:6].upper()}",
+            signal_id=f"ATROX-AUTO-{kind.upper()}-{uuid.uuid4().hex.upper()}",
             symbol="XBTUSD",
             side="sell",
             rationale=(

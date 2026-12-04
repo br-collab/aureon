@@ -84,6 +84,21 @@ class KrakenLiveClient:
         if self._halt_check():
             raise RuntimeError("Tier 0 Emergency Halt active")
 
+    def _check_order(self, symbol: str, side: str, quantity: str, price: str | None) -> None:
+        self._assert_order_allowed()
+        if symbol not in ThifurHDoctrineLive.ALLOWED_SYMBOLS or side not in ThifurHDoctrineLive.ALLOWED_SIDES:
+            raise ValueError("Symbol or side outside live doctrine")
+        volume = Decimal(quantity)
+        if not volume.is_finite() or not 0 < volume <= Decimal(str(ThifurHDoctrineLive.MAX_ORDER_QTY_BTC)):
+            raise ValueError("Quantity outside live doctrine")
+        if price is None:
+            if side != "sell" or not ThifurHDoctrineLive.STOP_ALLOW_MARKET:
+                raise ValueError("Market orders require a permitted stop sale")
+            return
+        limit = Decimal(price)
+        if not limit.is_finite() or limit <= 0 or limit * volume > Decimal(str(ThifurHDoctrineLive.MAX_POSITION_USD)):
+            raise ValueError("Limit price or order value outside live doctrine")
+
     def _sign(self, uri_path: str, data: dict) -> str:
         """
         Kraken two-step HMAC-SHA512 signing.
@@ -156,12 +171,7 @@ class KrakenLiveClient:
         quantity: str,
         client_order_id: str
     ) -> dict:
-        self._assert_order_allowed()
-        assert symbol in ThifurHDoctrineLive.ALLOWED_SYMBOLS, \
-            f"DOCTRINE BREACH: {symbol} not in whitelist"
-        assert side in ThifurHDoctrineLive.ALLOWED_SIDES, \
-            f"DOCTRINE BREACH: side {side} not allowed"
-
+        self._check_order(symbol, side, quantity, price)
         data = {
             "ordertype": "limit",
             "type": side,
@@ -188,13 +198,7 @@ class KrakenLiveClient:
         Market order — restricted by doctrine to stop-loss execution only.
         Caller must verify STOP_ALLOW_MARKET before invoking.
         """
-        self._assert_order_allowed()
-        assert symbol in ThifurHDoctrineLive.ALLOWED_SYMBOLS, \
-            f"DOCTRINE BREACH: {symbol} not in whitelist"
-        assert side in ThifurHDoctrineLive.ALLOWED_SIDES, \
-            f"DOCTRINE BREACH: side {side} not allowed"
-        assert ThifurHDoctrineLive.STOP_ALLOW_MARKET, \
-            "DOCTRINE BREACH: market orders disabled by STOP_ALLOW_MARKET=False"
+        self._check_order(symbol, side, quantity, None)
         data = {
             "ordertype": "market",
             "type": side,
