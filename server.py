@@ -9164,10 +9164,10 @@ import time as _time
 
 from aureon.thifur.atrox_sandbox import AtroxSandboxSignalGenerator
 from aureon.thifur.kraken_client import KrakenLiveClient, ThifurHDoctrineLive
-from aureon.thifur.thifur_h import SessionState, ThifurH
+from aureon.thifur.thifur_h import AtroxSignal, SessionState, ThifurH
 
 _thifur_h_session = None
-_pending_signal = None
+_pending_signal: AtroxSignal | None = None
 _pending_signal_lock = threading.Lock()
 _atrox_generator = AtroxSandboxSignalGenerator()
 
@@ -9207,12 +9207,12 @@ def _auto_close_consume_cycle() -> bool:
     _auto_close_policy["cycles_used"] = _auto_close_policy.get("cycles_used", 0) + 1
     return True
 
-def _atrox_set_pending(sig):
+def _atrox_set_pending(sig: AtroxSignal | None) -> None:
     global _pending_signal
     with _pending_signal_lock:
         _pending_signal = sig
 
-def _atrox_get_pending():
+def _atrox_get_pending() -> AtroxSignal | None:
     with _pending_signal_lock:
         return _pending_signal
 
