@@ -949,7 +949,8 @@ _INSTRUMENT_REF = {
 def _is_instrument_tradeable(symbol: str, asset_class: str) -> tuple:
     """
     Returns (is_tradeable: bool, reason: str).
-    Instrument-aware session boundary check for 24x5 readiness.
+    Equities: regular session only, weekdays 09:30-16:00 Eastern Time.
+    This clock check does not account for exchange holidays.
     """
     ET = zoneinfo.ZoneInfo("America/New_York")
     MX = zoneinfo.ZoneInfo("America/Mexico_City")

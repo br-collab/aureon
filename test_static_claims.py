@@ -15,6 +15,7 @@ Run: pytest -q test_static_claims.py
 
 from __future__ import annotations
 
+import ast
 import pathlib
 import re
 
@@ -73,4 +74,19 @@ def test_the_regulatory_figures_carry_provenance_and_a_date(source) -> None:
     assert re.search(r"\b20\d\d\b", block), "the static figures carry no date"
     assert re.search(r"not a\s+live measurement|nothing recomputes", block), (
         "the figures do not say they are not measured"
+    )
+
+
+def test_equities_session_check_declares_regular_session_only() -> None:
+    module = ast.parse((INDEX.parent / "server.py").read_text(encoding="utf-8"))
+    gate = next(
+        node for node in module.body
+        if isinstance(node, ast.FunctionDef) and node.name == "_is_instrument_tradeable"
+    )
+    claim = (ast.get_docstring(gate) or "").casefold()
+    assert "regular session only" in claim, (
+        "EQUITIES_SESSION_SCOPE: the clock check must declare regular session only"
+    )
+    assert "24x5 readiness" not in claim, (
+        "EQUITIES_SESSION_SCOPE: the regular-session check cannot claim 24x5 readiness"
     )
