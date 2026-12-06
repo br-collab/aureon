@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.3.0 - 6 Dec 2026
+
+Label the equities session clock check as regular session only and state that it does not
+account for exchange holidays. NIGHT-1 regression evidence checks the scope claim without
+starting the server. The vendored calendar update remains blocked pending the new pinned
+session table.
+
 ## 1.2.1 - 21 Nov 2026
 
 Migrate the real legacy `11c9db2` Decision System of Record state fixture and
