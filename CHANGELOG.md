@@ -6,8 +6,9 @@
 
 Label the equities session clock check as regular session only and state that it does not
 account for exchange holidays. NIGHT-1 regression evidence checks the scope claim without
-starting the server. The vendored calendar update remains blocked pending the new pinned
-session table.
+starting the server. Refresh the vendored version 1 calendar from the NIGHT-1 Part 2
+authority. The runtime clock filter remains a regular-session-only check; it does not
+consume the new overnight session table.
 
 ## 1.2.1 - 21 Nov 2026
 
